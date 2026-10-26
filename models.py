@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
 # Values must be in SI units
+# TODO: __repr__
+
 
 @dataclass
 class Vehicle:
