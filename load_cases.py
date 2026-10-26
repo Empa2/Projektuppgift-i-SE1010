@@ -108,14 +108,13 @@ class AccelerationCase:
         motor_torque = self.motor_torque(speed)
         return motor_torque / self.shaft.sprocket_radius
 
-    def bearing_forces(self, speed: float) -> float:
+    def bearing_forces(self, speed: float) -> BearingForces:
         forces = self.wheel_forces(speed)
 
-        return BearingForces( 
+        return BearingForces(
             left_vertical=forces.rear_left_vertical,
             right_vertical=forces.rear_right_vertical
-        ) 
-    # TODO: Verifiera lagerreaktionerna med kraft- och momentjämvikt.
+        )
 
 class BrakingCase:
     def __init__(self, vehicle: Vehicle, shaft: ShaftGeometry):
@@ -150,8 +149,8 @@ class BrakingCase:
                )/(d_total)
 
         front_vertical = (v.mass * G * v.d_back
-               - braking_force * v.cg_height
-               + drag_force * v.drag_height_offset
+               + braking_force * v.cg_height
+               - drag_force * v.drag_height_offset
                )/(d_total)
 
         # Symmetry, for left and right wheel forces
