@@ -1,8 +1,5 @@
 from dataclasses import dataclass
 
-# Values must be in SI units
-# TODO: __repr__
-
 
 @dataclass
 class Vehicle:
@@ -20,6 +17,7 @@ class Vehicle:
     drag_height_offset: float
 
     corner_radius: float
+
 
 @dataclass
 class ShaftGeometry:
@@ -40,6 +38,7 @@ class ShaftGeometry:
     def bearing_diameter(self) -> float:
         return 0.6 * self.shaft_diameter
 
+
 @dataclass
 class WheelForces:
     front_left_vertical: float
@@ -57,17 +56,30 @@ class WheelForces:
     rear_left_lateral: float = 0
     rear_right_lateral: float = 0
 
+
 @dataclass
 class BearingForces:
+    left_axial: float
+    left_longitudinal: float
+    right_longitudinal: float
     left_vertical: float
     right_vertical: float
+
 
 @dataclass
 class Material:
     yield_strength: float
     fatigue_strength: float
 
+
 @dataclass
-class SafteyFactors:
-    safety_yield: float
-    safety_fatigue: float
+class SafetyFactors:
+    yield_factor: float = 2.5
+    fatigue_factor: float = 2.0
+
+
+@dataclass
+class StressFactors:
+    Kt_axial: float = 1.0
+    Kt_bending: float = 1.0
+    Kts_torsion: float = 1.0

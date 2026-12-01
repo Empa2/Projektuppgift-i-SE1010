@@ -49,8 +49,10 @@ R : corner_radius
 """
 
 import math
-from models import Vehicle, ShaftGeometry, WheelForces, BearingForces
-from constants import G, AIR_DENSITY
+
+from constants import AIR_DENSITY, G
+from models import BearingForces, ShaftGeometry, Vehicle, WheelForces
+
 
 class AccelerationCase:
     def __init__(self, vehicle: Vehicle, shaft: ShaftGeometry):
@@ -59,17 +61,11 @@ class AccelerationCase:
 
     def air_drag(self, speed: float) -> float:
         v = self.vehicle
-        return (0.5 * AIR_DENSITY
-                * v.drag_coefficient
-                * v.frontal_area
-                * speed**2
-            )
+        return 0.5 * AIR_DENSITY * v.drag_coefficient * v.frontal_area * speed**2
 
     def drive_force(self, speed: float) -> float:
         v = self.vehicle
-        return (
-            v.mass * v.acceleration + self.air_drag(speed)
-        )
+        return v.mass * v.acceleration + self.air_drag(speed)
 
     def wheel_forces(self, speed: float) -> WheelForces:
         v = self.vehicle
@@ -77,26 +73,26 @@ class AccelerationCase:
         drag_force = self.air_drag(speed)
         d_total = v.d_front + v.d_back
 
-        rear_vertical = (v.mass * G * v.d_front
-               + drive_force * v.cg_height
-               + drag_force * v.drag_height_offset
-               )/(d_total)
-        
-        front_vertical = (v.mass * G * v.d_back
-               - drive_force * v.cg_height
-               - drag_force * v.drag_height_offset
-               )/(d_total)
+        rear_vertical = (
+            v.mass * G * v.d_front
+            + drive_force * v.cg_height
+            + drag_force * v.drag_height_offset
+        ) / (d_total)
+
+        front_vertical = (
+            v.mass * G * v.d_back
+            - drive_force * v.cg_height
+            - drag_force * v.drag_height_offset
+        ) / (d_total)
 
         # Symmetry, for left and right wheel forces
         return WheelForces(
             front_left_vertical=front_vertical / 2,
             front_right_vertical=front_vertical / 2,
-
             rear_left_vertical=rear_vertical / 2,
             rear_right_vertical=rear_vertical / 2,
-
             rear_left_longitudinal=drive_force / 2,
-            rear_right_longitudinal=drive_force / 2
+            rear_right_longitudinal=drive_force / 2,
         )
 
     def motor_torque(self, speed: float) -> float:
@@ -113,8 +109,9 @@ class AccelerationCase:
 
         return BearingForces(
             left_vertical=forces.rear_left_vertical,
-            right_vertical=forces.rear_right_vertical
+            right_vertical=forces.rear_right_vertical,
         )
+
 
 class BrakingCase:
     def __init__(self, vehicle: Vehicle, shaft: ShaftGeometry):
@@ -123,19 +120,13 @@ class BrakingCase:
 
     def air_drag(self) -> float:
         v = self.vehicle
-        speed = v.max_speed # braking from top speed
-        return (0.5 * AIR_DENSITY
-                * v.drag_coefficient
-                * v.frontal_area
-                * speed**2
-            )
+        speed = v.max_speed  # braking from top speed
+        return 0.5 * AIR_DENSITY * v.drag_coefficient * v.frontal_area * speed**2
 
     def braking_force(self) -> float:
         v = self.vehicle
 
-        return (v.mass * v.deceleration
-                - self.air_drag())
-
+        return v.mass * v.deceleration - self.air_drag()
 
     def wheel_forces(self) -> WheelForces:
         v = self.vehicle
@@ -143,26 +134,26 @@ class BrakingCase:
         drag_force = self.air_drag()
         d_total = v.d_front + v.d_back
 
-        rear_vertical = (v.mass * G * v.d_front
-               - braking_force * v.cg_height
-               + drag_force * v.drag_height_offset
-               )/(d_total)
+        rear_vertical = (
+            v.mass * G * v.d_front
+            - braking_force * v.cg_height
+            + drag_force * v.drag_height_offset
+        ) / (d_total)
 
-        front_vertical = (v.mass * G * v.d_back
-               + braking_force * v.cg_height
-               - drag_force * v.drag_height_offset
-               )/(d_total)
+        front_vertical = (
+            v.mass * G * v.d_back
+            + braking_force * v.cg_height
+            - drag_force * v.drag_height_offset
+        ) / (d_total)
 
         # Symmetry, for left and right wheel forces
         return WheelForces(
             front_left_vertical=front_vertical / 2,
             front_right_vertical=front_vertical / 2,
-
             rear_left_vertical=rear_vertical / 2,
             rear_right_vertical=rear_vertical / 2,
-
             rear_left_longitudinal=-braking_force / 2,
-            rear_right_longitudinal=-braking_force / 2
+            rear_right_longitudinal=-braking_force / 2,
         )
 
     def brake_torque(self) -> float:
@@ -179,6 +170,7 @@ class BrakingCase:
         brake_disc_torque = self.brake_disc_torque()
         return brake_disc_torque / self.shaft.brake_radius
 
+
 class CorneringCase:
     def __init__(self, vehicle: Vehicle, shaft: ShaftGeometry):
         self.vehicle = vehicle
@@ -190,7 +182,8 @@ class CorneringCase:
 
         gamma = (
             math.sqrt(G * s.track_width * v.corner_radius / (2 * v.cg_height))
-            / v.max_speed)
+            / v.max_speed
+        )
 
         return min(gamma, 1.0)
 
@@ -200,12 +193,8 @@ class CorneringCase:
     def lateral_force(self) -> float:
         v = self.vehicle
         speed = self.cornering_speed()
- 
-        return (
-            v.mass
-            * speed ** 2
-            / v.corner_radius
-        )
+
+        return v.mass * speed**2 / v.corner_radius
 
     def wheel_forces(self) -> WheelForces:
         vehicle = self.vehicle
@@ -227,50 +216,24 @@ class CorneringCase:
         ) / wheelbase
 
         inner_vertical = (
-            vehicle.mass * G / 2
-            - lateral_force * vehicle.cg_height / shaft.track_width
+            vehicle.mass * G / 2 - lateral_force * vehicle.cg_height / shaft.track_width
         )
 
         outer_vertical = (
-            vehicle.mass * G / 2
-            + lateral_force * vehicle.cg_height / shaft.track_width
+            vehicle.mass * G / 2 + lateral_force * vehicle.cg_height / shaft.track_width
         )
 
-        front_inner_vertical = (
-            inner_vertical
-            * front_vertical
-            / (vehicle.mass * G)
-        )
+        front_inner_vertical = inner_vertical * front_vertical / (vehicle.mass * G)
 
-        rear_inner_vertical = (
-            inner_vertical
-            * rear_vertical
-            / (vehicle.mass * G)
-        )
+        rear_inner_vertical = inner_vertical * rear_vertical / (vehicle.mass * G)
 
-        front_outer_vertical = (
-            outer_vertical
-            * front_vertical
-            / (vehicle.mass * G)
-        )
+        front_outer_vertical = outer_vertical * front_vertical / (vehicle.mass * G)
 
-        rear_outer_vertical = (
-            outer_vertical
-            * rear_vertical
-            / (vehicle.mass * G)
-        )
+        rear_outer_vertical = outer_vertical * rear_vertical / (vehicle.mass * G)
 
-        front_lateral = (
-            lateral_force
-            * vehicle.d_back
-            / wheelbase
-        )
+        front_lateral = lateral_force * vehicle.d_back / wheelbase
 
-        rear_lateral = (
-            lateral_force
-            * vehicle.d_front
-            / wheelbase
-        )
+        rear_lateral = lateral_force * vehicle.d_front / wheelbase
 
         front_inner_lateral = (
             front_lateral
@@ -298,16 +261,12 @@ class CorneringCase:
         return WheelForces(
             front_left_vertical=front_inner_vertical,
             front_right_vertical=front_outer_vertical,
-
             rear_left_vertical=rear_inner_vertical,
             rear_right_vertical=rear_outer_vertical,
-
             rear_left_longitudinal=drag_force / 2,
             rear_right_longitudinal=drag_force / 2,
-
             front_left_lateral=front_inner_lateral,
             front_right_lateral=front_outer_lateral,
-
             rear_left_lateral=rear_inner_lateral,
             rear_right_lateral=rear_outer_lateral,
         )
@@ -316,13 +275,7 @@ class CorneringCase:
         v = self.vehicle
         speed = self.cornering_speed()
 
-        return (
-            0.5
-            * AIR_DENSITY
-            * v.drag_coefficient
-            * v.frontal_area
-            * speed**2
-        )
+        return 0.5 * AIR_DENSITY * v.drag_coefficient * v.frontal_area * speed**2
 
     def motor_torque(self) -> float:
         drive_force = self.air_drag()
