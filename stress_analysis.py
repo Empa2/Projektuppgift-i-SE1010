@@ -12,7 +12,6 @@ from internal_forces import (
 )
 from models import StressFactors
 
-
 @dataclass(frozen=True)
 class StressState:
     x: float
@@ -28,18 +27,15 @@ class StressState:
     def equivalent_mpa(self) -> float:
         return self.equivalent_von_mises / 1e6
 
-
 @dataclass(frozen=True)
 class CriticalStress:
     case: str
     state: StressState
     safety_factor_yield: float  # Re/sigma_VM, inf for zero load
 
-
 def _diameters(shaft, main_diameter: float | None, end_ratio: float):
     D = float(shaft.shaft_diameter if main_diameter is None else main_diameter)
     return D, D * end_ratio
-
 
 def local_diameter(
     shaft, x: float, *, main_diameter: float | None = None, end_ratio: float = 0.6
@@ -48,7 +44,6 @@ def local_diameter(
     bl = float(shaft.bearing_position)
     D, d = _diameters(shaft, main_diameter, end_ratio)
     return D if bl <= x < (L - bl) else d
-
 
 def stress_at_section(
     section: SectionForces,
@@ -76,7 +71,6 @@ def stress_at_section(
         float(x), d, sigma_N, sigma_b, tau, float(equivalent), sigma_plus, sigma_minus
     )
 
-
 def stress_at_x(
     shaft,
     loads: Iterable[PointLoad],
@@ -90,7 +84,6 @@ def stress_at_x(
     return stress_at_section(
         calculate_section(x, loads), x=x, diameter=d, factors=factors
     )
-
 
 def stress_samples(
     shaft,
@@ -116,7 +109,6 @@ def stress_samples(
         )
         for x in xs
     ]
-
 
 def worst_stress(
     shaft,
@@ -151,6 +143,7 @@ def worst_stress(
             samples_per_interval=samples_per_interval,
         )
         if shoulder_factors is not None:
+
             left_step = bl
             right_step = L - bl
             eps_left = min(bl - knots[1], knots[3] - bl) * 1e-9
@@ -178,7 +171,6 @@ def worst_stress(
             )
             critical = CriticalStress(str(name), selected, float(n))
     return critical
-
 
 def size_for_yield(
     shaft,
@@ -217,7 +209,6 @@ def size_for_yield(
         else:
             lo = mid
     return hi, measure(hi)
-
 
 def plot_stress_profiles(
     shaft,
@@ -285,44 +276,69 @@ def plot_stress_profiles(
     return fig, axes
 
 
-def worst_fatigue(shaft, cases, material, main_diameter=None):
+def worst_fatigue(shaft, cases, material, main_diameter=None,
+                  Kt_bending=1.0, q=1.0):
+    # Kf används endast vid dimensionsövergångarna.
+    if not 0 <= q <= 1:
+        raise ValueError("q måste ligga mellan 0 och 1")
+
+    Kf = 1 + q * (Kt_bending - 1)
+    L = shaft.track_width
+    bl = shaft.bearing_position
+    eps = min(bl, L / 2 - bl) * 1e-9
+    shoulders = (bl - eps, L - bl + eps)
+
     worst_case = ""
     worst_x = 0.0
     worst_sigma = 0.0
+    worst_effective = 0.0
 
-    for name, loads in cases.items():
+    for name, iterator in cases.items():
+        loads = list(iterator)
         samples = stress_samples(
-            shaft,
-            list(loads),
-            main_diameter=main_diameter,
+            shaft, loads, main_diameter=main_diameter,
             samples_per_interval=20,
         )
+        samples += [
+            stress_at_x(shaft, loads, x, main_diameter=main_diameter)
+            for x in shoulders
+        ]
 
         for state in samples:
-            if state.bending_normal > worst_sigma:
+            is_shoulder = any(abs(state.x - x) < eps * 0.1 for x in shoulders)
+            effective = state.bending_normal * (Kf if is_shoulder else 1.0)
+
+            if effective > worst_effective:
+                worst_effective = effective
                 worst_sigma = state.bending_normal
                 worst_case = name
                 worst_x = state.x
 
-    n = material.fatigue_strength / worst_sigma if worst_sigma else float("inf")
+    n = (material.fatigue_strength / worst_effective
+         if worst_effective else float("inf"))
     return worst_case, worst_x, worst_sigma, n
 
 
-def size_for_fatigue(shaft, cases, material, safety):
+def size_for_fatigue(shaft, cases, material, safety,
+                     Kt_bending=1.0, q=1.0):
     lo, hi = 0.001, 0.2
+    cases = {name: list(loads) for name, loads in cases.items()}
 
     for _ in range(40):
         D = (lo + hi) / 2
-        _, _, _, n = worst_fatigue(shaft, cases, material, main_diameter=D)
-
+        _, _, _, n = worst_fatigue(
+            shaft, cases, material, main_diameter=D,
+            Kt_bending=Kt_bending, q=q,
+        )
         if n >= safety.fatigue_factor:
             hi = D
         else:
             lo = D
 
-    _, _, _, n = worst_fatigue(shaft, cases, material, main_diameter=hi)
-
+    _, _, _, n = worst_fatigue(
+        shaft, cases, material, main_diameter=hi,
+        Kt_bending=Kt_bending, q=q,
+    )
     if n < safety.fatigue_factor:
         raise ValueError("Ingen godkänd diameter inom sökintervallet")
-
     return hi
